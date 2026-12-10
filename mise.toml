@@ -1,7 +1,6 @@
+# Project-local tasks only. See MISE-RETIREMENT.md for retired workflows and prerequisites.
 #:schema https://mise.jdx.dev/schema/mise.json
-# .github-example — the canonical consumer of joeblew999/.github, exercising the
 # FULL feature set so every capability stays CI-tested (it's the proof, not a
-# starter template). It only WIRES UP .github; it invents nothing.
 #
 # ► A REAL repo takes only the SUBSET it needs. The bare minimum is two includes
 #   (mise.toml + ci.toml) and `[tasks.ci].depends = [...]`. Everything below —
@@ -9,21 +8,9 @@
 #   run-image — is OPT-IN per feature (Rust build, docker, binary/image publish).
 #   Copy a line only if you want that feature.
 #
-# Pinned to `main` (rolling) so it validates the latest .github; real repos pin a
-# tag (`?ref=vX`). Skills come from the .github marketplace.
 
-[task_config]
-includes = [
-  "git::https://github.com/joeblew999/.github.git//tasks/mise.toml?ref=main",
-  "git::https://github.com/joeblew999/.github.git//tasks/ci.toml?ref=main",
-  "git::https://github.com/joeblew999/.github.git//tasks/tool-rust.toml?ref=main",
-  "git::https://github.com/joeblew999/.github.git//tasks/tool-docker.toml?ref=main",
-  "git::https://github.com/joeblew999/.github.git//tasks/release.toml?ref=main",   # release:pack/publish (used by the release workflow)
-]
 
 [tools]
-# Repo-specific tools only — global tools come from `mise run mise:global:bootstrap`.
-# Rust is owned by rust-toolchain.toml (rustup), NEVER here — `ci:check-global`
 # enforces it. The `rust:*` tasks (from tool-rust.toml) just call cargo.
 
 # ── THE control panel ─────────────────────────────────────────────────────────
@@ -31,38 +18,20 @@ includes = [
 # command on your machine and on the GitHub matrix. Add a task → it runs; remove
 # it → it doesn't. Each task self-skips where it can't run (docker on a Mac runner,
 # etc.), so the list stays green on every OS.
-#   bootstrap-check — re-runs `mise:repo:bootstrap` + fails if the generated CI
 #                     workflows drifted (exercises the FULL onboarding flow)
 #   test       — this repo's nushell smoke check
 #   rust:test  — cargo test (compiles the binary for THIS OS — so the matrix
-#                builds linux+macOS+windows binaries; `--os-matrix` at bootstrap
 #                picks which OSes)
 #   docker:build — builds the Dockerfile where a linux daemon exists, else skips
 # (Publishing real binaries/images is a SEPARATE opt-in: `mise run
-#  mise:repo:bootstrap --release`, which runs on a git tag — not on every push.)
-[tasks.ci]
-depends = ["bootstrap-check", "test", "rust:test", "docker:build"]
 
-# ── Tuning lives HERE, and survives re-bootstrap ──────────────────────────────
-# bootstrap READS [env] and PROJECTS it into .github/workflows/ (it never writes
-# mise.toml). We set CI_OS_MATRIX explicitly so `bootstrap-check` proves a workflow
-# override is reproduced on re-bootstrap — not clobbered. Change a value here, then
-# `mise run mise:repo:bootstrap`; your override persists.
 [env]
-CI_OS_MATRIX         = '["ubuntu-latest", "macos-latest", "windows-latest"]'   # which OSes CI runs
-CI_RELEASE           = "true"                                                  # publish binaries on a git TAG
-CI_RELEASE_OS_MATRIX = '["ubuntu-latest", "macos-latest", "windows-latest"]'   # which OSes publish (default: ubuntu+macos)
-CI_DOCKER_IMAGE      = "true"                                                  # also push a runnable image to ghcr.io on a TAG
-CI_DOCKERFILE        = ".docker/Dockerfile"                                    # which Dockerfile (default: ./Dockerfile)
-CI_DOCKER_CONTEXT    = "."                                                     # build context (default: .)
-CI_DOCKER_PLATFORMS  = "linux/amd64,linux/arm64"                               # native multi-arch (default: linux/amd64)
 GHCR_USER            = "joeblew999"                                            # public username; GHCR_TOKEN comes from fnox.toml
 # DOCKER_BUILD = "ci"   # optional: docker remote-only (default = wherever capable)
 
 # `dist` is the build-task the release workflow runs on each OS (reusable default
 # name). It builds the release binary and stages it as the layout `release:pack`
 # expects — `dist/<name>_<ver>_<os>_<arch>/<bin>` — one tar.gz per dir. This is what
-# CI_RELEASE = true exercises: a real multi-OS publish, proven, not just documented.
 [tasks.dist]
 run = '''
 #!/usr/bin/env nu
@@ -80,27 +49,10 @@ def main [] {
 '''
 
 # Exercise the FULL onboarding flow on every `ci` (local AND matrix): regenerate
-# the workflow stubs from the shared `mise:repo:bootstrap` and FAIL if they drift
 # from what's committed. This keeps the example a TRUE reference — its generated CI
-# can never go stale vs the current bootstrap task, and bootstrap itself is tested
 # on every push, not just when someone remembers. (.gitattributes pins eol=lf so
 # the git compare is identical on Windows.)
-[tasks.bootstrap-check]
-run = '''
-#!/usr/bin/env nu
-def main [] {
-  ^mise run mise:repo:bootstrap
-  let dirty = (^git status --porcelain .github/workflows | str trim)
-  if ($dirty | is-not-empty) {
-    print --stderr "✗ .github/workflows/ drifted from `mise run mise:repo:bootstrap` — re-bootstrap and commit:"
-    ^git --no-pager diff -- .github/workflows
-    exit 1
-  }
-  print "✓ workflows in sync with mise:repo:bootstrap"
-}
-'''
 
-# Proves TWO mechanisms the .github tasks rely on, isomorphically on every OS:
 #   1. per-task `tools = {}` auto-install — yq is NOT in the global toolset.
 #   2. orchestration→primitive composition via `mise run` stdout capture — the
 #      exact pattern cf/provision use (provision:* capture cf:* output).
@@ -152,11 +104,3 @@ def main [tag?: string] {
 # easiest via fnox:
 #   fnox exec -- mise run run-image           # latest release
 #   fnox exec -- mise run run-image -- v0.5.0
-[tasks.run-image]
-run = '''
-#!/usr/bin/env nu
-def main [tag?: string] {
-  let t = ($tag | default (^gh release view --json tagName | from json | get tagName))
-  ^mise run docker:pull -- $t --run
-}
-'''
