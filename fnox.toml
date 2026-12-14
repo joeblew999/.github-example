@@ -5,9 +5,6 @@
 #   fnox exec -- mise run run-image
 # It reuses the keychain item GITHUB_TOKEN (a PAT with read:packages). GHCR_USER is
 # the public username — it lives in mise.toml [env], not here.
-[providers.keychain]
-type = "keychain"
-service = "fnox"
 
 [secrets]
-GHCR_TOKEN = { provider = "keychain", value = "GITHUB_TOKEN" }
+GHCR_TOKEN = { provider = "shared", value = "GITHUB_TOKEN" }
